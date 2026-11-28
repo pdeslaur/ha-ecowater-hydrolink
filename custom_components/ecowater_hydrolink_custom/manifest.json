@@ -1,13 +1,13 @@
 {
   "domain": "ecowater_hydrolink_custom",
   "name": "Ecowater Hydrolink Custom",
-  "version": "1.4.2",
-  "documentation": "https://github.com/roeli1996/ha-ecowater-hydrolink",
-  "issue_tracker": "https://github.com/roeli1996/ha-ecowater-hydrolink/issues",
-  "dependencies": [],
   "codeowners": ["@roeli1996"],
-  "iot_class": "cloud_polling",
   "config_flow": true,
-  "requirements": []
+  "dependencies": [],
+  "documentation": "https://github.com/roeli1996/ha-ecowater-hydrolink",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/roeli1996/ha-ecowater-hydrolink/issues",
+  "requirements": [],
+  "version": "1.4.2"
 }
 
