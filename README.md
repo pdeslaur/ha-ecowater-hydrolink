@@ -115,6 +115,8 @@ The integration adds the following sensors (all grouped under one device). Units
 | `serial` | Serial number | | | – |
 | `software_version` | Controller software version | | | – |
 | `rssi` | Wi-Fi signal strength | dBm | signal_strength | – |
+| `water_temperature` | Water temperature from the water-quality probe (only on devices that report it) | °C | temperature | – |
+| `tds` | Total dissolved solids from the water-quality probe (only on devices that report it) | ppm | | – |
 | `wifi_ssid` | Wi-Fi network name | | | – |
 | `days_in_operation` | Days in operation | days | | – |
 | `power_outages` | Number of power outages | | | – |

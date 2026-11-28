@@ -293,6 +293,15 @@ class EcowaterCoordinator(DataUpdateCoordinator):
                 return None
             return round(value / divisor, 2)
 
+        # Helper for the optional water-quality probe ("tlc_*" properties).
+        # Devices without the probe report 0, which is never a real reading
+        # for liquid tap water, so treat it as unavailable.
+        def get_probe_value(key, divisor=1):
+            value = get_prop_value(key)
+            if not value:
+                return None
+            return _scaled(value, divisor)
+
         # Helper to get the appropriate measurement based on the selected unit system
         def get_measurement(prop_key, default=None):
             if self.unit_system == UNIT_METRIC:
@@ -336,6 +345,8 @@ class EcowaterCoordinator(DataUpdateCoordinator):
 
             # Other fields (not unit‑sensitive)
             "hardness": get_prop_value("hardness_grains"),
+            "water_temperature": get_probe_value("tlc_temp_tenths_c", 10),
+            "tds": get_probe_value("tlc_tds_ppm"),
             "total_regens": get_prop_value("total_regens"),
             "manual_regens": get_prop_value("manual_regens"),
             "days_since_regen": wt.get("days_since_last_recharge") or get_prop_value("days_since_last_regen"),

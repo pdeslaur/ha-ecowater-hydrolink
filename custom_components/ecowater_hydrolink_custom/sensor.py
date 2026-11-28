@@ -12,7 +12,12 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfTime, UnitOfVolumeFlowRate
+from homeassistant.const import (
+    CONCENTRATION_PARTS_PER_MILLION,
+    UnitOfTemperature,
+    UnitOfTime,
+    UnitOfVolumeFlowRate,
+)
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, UNIT_METRIC
 
@@ -148,6 +153,19 @@ async def async_setup_entry(hass, entry, async_add_entities):
             coordinator, "rssi", "rssi",
             "dBm", "dBm", SensorDeviceClass.SIGNAL_STRENGTH, SensorStateClass.MEASUREMENT
         ),
+        # Water-quality probe sensors (only on devices that report them).
+        # Temperature stays in °C for both unit systems; Home Assistant
+        # converts it to the user's preferred temperature unit.
+        EcoWaterSensor(
+            coordinator, "water_temperature", "water_temperature",
+            UnitOfTemperature.CELSIUS, UnitOfTemperature.CELSIUS,
+            SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT
+        ),
+        EcoWaterSensor(
+            coordinator, "tds", "tds",
+            CONCENTRATION_PARTS_PER_MILLION, CONCENTRATION_PARTS_PER_MILLION,
+            None, SensorStateClass.MEASUREMENT
+        ),
         EcoWaterSensor(
             coordinator, "wifi_ssid", "wifi_ssid",
             None, None, None, None
@@ -230,6 +248,8 @@ class EcoWaterSensor(CoordinatorEntity, SensorEntity):
         "serial": "mdi:information-outline",
         "software_version": "mdi:information-outline",
         "rssi": "mdi:wifi",
+        "water_temperature": "mdi:thermometer-water",
+        "tds": "mdi:water-opacity",
         "wifi_ssid": "mdi:wifi",
         "days_in_operation": "mdi:calendar",
         "power_outages": "mdi:flash",

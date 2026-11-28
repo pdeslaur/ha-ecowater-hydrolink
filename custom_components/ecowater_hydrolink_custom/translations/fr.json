@@ -57,6 +57,8 @@
       "serial": { "name": "Numéro de série" },
       "software_version": { "name": "Version logicielle" },
       "rssi": { "name": "Puissance du signal Wi-Fi" },
+      "water_temperature": { "name": "Température de l'eau" },
+      "tds": { "name": "Solides dissous totaux" },
       "wifi_ssid": { "name": "Réseau Wi-Fi" },
       "days_in_operation": { "name": "Jours de fonctionnement" },
       "power_outages": { "name": "Nombre de coupures de courant" },
