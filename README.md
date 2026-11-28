@@ -44,7 +44,14 @@ If your language is not listed, the interface will fall back to English. Transla
 
 ## 🔧 Installation
 
-### Via HACS (recommended)
+### Via the Home Assistant Marketplace (recommended, Home Assistant 2026.11+)
+
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=roeli1996&repository=ha-ecowater-hydrolink&category=integration)
+
+1. Click the badge above, or open the Marketplace, choose **Add from link** and enter `https://github.com/roeli1996/ha-ecowater-hydrolink`.
+2. Click **Install**. Setup starts right away; no restart is needed for the first install.
+
+### Via HACS (Home Assistant before 2026.11)
 
 1. Ensure [HACS](https://hacs.xyz) is installed.
 2. Add this repository as a custom repository:
@@ -56,7 +63,7 @@ If your language is not listed, the interface will fall back to English. Transla
 
 ### Manual installation
 
-1. Download the `ecowater_hydrolink_hydrolink` folder from the [latest release](https://github.com/roeli1996/ha-ecowater-hydrolink/releases).
+1. Download the `ecowater_hydrolink_custom` folder from the [latest release](https://github.com/roeli1996/ha-ecowater-hydrolink/releases).
 2. Place it in your `custom_components` directory.
 3. Restart Home Assistant.
 

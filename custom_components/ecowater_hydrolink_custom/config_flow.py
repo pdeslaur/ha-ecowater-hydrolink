@@ -2,7 +2,6 @@
 import asyncio
 import logging
 
-import async_timeout
 import voluptuous as vol
 from aiohttp.client_exceptions import ClientConnectorDNSError, ClientError
 from homeassistant import config_entries
@@ -41,7 +40,7 @@ async def _validate_login(hass, region, username, password):
     payload = {"email": username, "password": password}
 
     try:
-        async with async_timeout.timeout(20):
+        async with asyncio.timeout(20):
             response = await session.post(
                 login_url, json=payload, headers=headers_for_region(region)
             )

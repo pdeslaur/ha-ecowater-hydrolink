@@ -8,7 +8,6 @@ import logging
 import asyncio
 from datetime import date, timedelta
 
-import async_timeout
 from aiohttp.client_exceptions import ClientConnectorDNSError, ClientError
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -189,7 +188,7 @@ class EcowaterCoordinator(DataUpdateCoordinator):
         max_retries = 2
         for attempt in range(max_retries + 1):
             try:
-                async with async_timeout.timeout(20):
+                async with asyncio.timeout(20):
                     return await self.session.request(method, url, **kwargs)
             except (ClientConnectorDNSError, ClientError, asyncio.TimeoutError) as err:
                 if attempt < max_retries:
