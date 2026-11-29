@@ -14,6 +14,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import (
     CONCENTRATION_PARTS_PER_MILLION,
+    PERCENTAGE,
     UnitOfTemperature,
     UnitOfTime,
     UnitOfVolumeFlowRate,
@@ -69,11 +70,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
         # Salt level sensors
         EcoWaterSensor(
             coordinator, "salt_level_percent", "salt_level_percent",
-            None, None, None, SensorStateClass.MEASUREMENT
+            PERCENTAGE, PERCENTAGE, None, SensorStateClass.MEASUREMENT
         ),
         EcoWaterSensor(
             coordinator, "salt_level_rounded", "salt_level_rounded",
-            None, None, None, None
+            PERCENTAGE, PERCENTAGE, None, None
         ),
         # Day‑based sensors (units are language‑dependent)
         EcoWaterSensor(
