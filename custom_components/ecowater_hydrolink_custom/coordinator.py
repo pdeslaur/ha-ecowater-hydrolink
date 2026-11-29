@@ -8,6 +8,7 @@ import logging
 import asyncio
 from datetime import date, timedelta
 
+from aiohttp import WSMsgType
 from aiohttp.client_exceptions import ClientConnectorDNSError, ClientError
 from yarl import URL
 
@@ -37,7 +38,16 @@ _LOGGER = logging.getLogger(__name__)
 # thousandths of a pound rather than pounds.
 AVG_SALT_PER_REGEN_SCALE = 1000
 
-LIVE_LISTEN_SECONDS = 15
+# The device streams its current values over the /live websocket within a
+# couple of seconds of connecting. Listening stops once every property in
+# LIVE_PROPERTIES has arrived, or after LIVE_LISTEN_SECONDS.
+LIVE_LISTEN_SECONDS = 10
+LIVE_PROPERTIES = frozenset({
+    "current_water_flow_gpm",
+    "gallons_used_today",
+    "treated_water_avail_gals",
+    "total_outlet_water_gals",
+})
 
 STORAGE_VERSION = 1
 # Writes are debounced because the accumulator changes on every poll, but the
@@ -326,15 +336,13 @@ class EcowaterCoordinator(DataUpdateCoordinator):
                 key, metric_val, imperial_val, chosen_val
             )
 
-        # Log the raw property objects (including any timestamps the API
-        # attaches) for fields that are expected to change frequently, to
-        # tell stale cloud data apart from a steady reading
-        raw_keys = [
-            "tlc_temp_tenths_c", "tlc_tds_ppm", "gallons_used_today",
-            "current_water_flow_gpm", "total_outlet_water_gals",
-        ]
-        for key in raw_keys:
-            _LOGGER.debug("Raw property %s: %s", key, props.get(key))
+        # The probe readings only reach the cloud in the device's occasional
+        # full sync, so expose when each one was taken
+        def get_probe_updated_at(key):
+            updated_at = get_prop_value(key, "updated_at")
+            if not updated_at:
+                return None
+            return dt_util.parse_datetime(updated_at)
 
         # Build the main data dictionary
         data = {
@@ -359,7 +367,9 @@ class EcowaterCoordinator(DataUpdateCoordinator):
             # Other fields (not unit‑sensitive)
             "hardness": get_prop_value("hardness_grains"),
             "water_temperature": get_probe_value("tlc_temp_tenths_c", 10),
+            "water_temperature_updated_at": get_probe_updated_at("tlc_temp_tenths_c"),
             "tds": get_probe_value("tlc_tds_ppm"),
+            "tds_updated_at": get_probe_updated_at("tlc_tds_ppm"),
             "total_regens": get_prop_value("total_regens"),
             "manual_regens": get_prop_value("manual_regens"),
             "days_since_regen": wt.get("days_since_last_recharge") or get_prop_value("days_since_last_regen"),
@@ -466,13 +476,18 @@ class EcowaterCoordinator(DataUpdateCoordinator):
         _LOGGER.debug("Data assembled (unit system: %s)", self.unit_system)
         return data
 
-    async def _log_live_messages(self, websocket_uri, headers):
-        """Log the messages the device streams over the /live websocket.
+    async def _fetch_live_properties(self, websocket_uri, headers):
+        """Collect the current property values the device streams over /live.
 
-        The /live endpoint returns a relative websocket URI; the websocket is
-        served from the API host. Messages are collected for
-        LIVE_LISTEN_SECONDS and logged as-is, so the format of the live data
-        can be inspected.
+        The /live endpoint returns a relative websocket URI, served from the
+        API host. Each message carries one property in the same shape as the
+        detail endpoint: a raw "value" plus a "converted_property" in the
+        account's unit system.
+
+        Returns:
+            dict: Property name to a property object with "value",
+            "converted_value" (when the property has units) and "updated_at".
+            Empty if the websocket fails; the detail snapshot is used then.
         """
         api_host = URL(self.base_url).with_path("/")
         ws_url = api_host.with_scheme("wss").join(URL(websocket_uri))
@@ -480,16 +495,35 @@ class EcowaterCoordinator(DataUpdateCoordinator):
             key: value for key, value in headers.items()
             if key in ("Origin", "User-Agent", "Authorization")
         }
-        _LOGGER.debug("Connecting to live websocket at %s", ws_url.with_query(None))
+        live_props = {}
         try:
             async with asyncio.timeout(LIVE_LISTEN_SECONDS):
                 async with self.session.ws_connect(ws_url, headers=ws_headers) as ws:
                     async for message in ws:
-                        _LOGGER.debug("Live message (%s): %s", message.type, message.data)
+                        if message.type != WSMsgType.TEXT:
+                            continue
+                        payload = message.json()
+                        if payload.get("type") != "property" or not payload.get("name"):
+                            continue
+                        prop = {
+                            "value": payload.get("value"),
+                            "updated_at": payload.get("timestamp"),
+                        }
+                        converted = payload.get("converted_property")
+                        if converted:
+                            prop["converted_value"] = converted.get("value")
+                        live_props[payload["name"]] = prop
+                        _LOGGER.debug("Live property %s: %s", payload["name"], prop)
+                        if LIVE_PROPERTIES <= live_props.keys():
+                            break
         except TimeoutError:
-            _LOGGER.debug("Stopped listening to live websocket after %s seconds", LIVE_LISTEN_SECONDS)
+            _LOGGER.debug(
+                "Live websocket timed out after %s seconds, missing: %s",
+                LIVE_LISTEN_SECONDS, sorted(LIVE_PROPERTIES - live_props.keys())
+            )
         except Exception as err:
-            _LOGGER.debug("Live websocket failed: %r", err)
+            _LOGGER.warning("Live websocket failed, using snapshot values: %r", err)
+        return live_props
 
     async def _fetch_data(self):
         """Internal data fetching routine.
@@ -521,7 +555,9 @@ class EcowaterCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug("Device ID obtained: %s", self.device_id)
                 return await self._parse_device_data(device)
 
-            # Normal scheduled update: wake up the device via /live, then fetch details
+            # Normal scheduled update: wake up the device via /live and read
+            # its live values, then fetch the detail snapshot
+            live_props = {}
             try:
                 live_url = f"{self.base_url}/devices/{self.device_id}/live"
                 live_response = await self._async_request("GET", live_url, headers=headers)
@@ -531,8 +567,8 @@ class EcowaterCoordinator(DataUpdateCoordinator):
                     "Wake-up call sent to device %s: status %s, websocket_uri present: %s",
                     self.device_id, live_response.status, bool(websocket_uri)
                 )
-                if websocket_uri and _LOGGER.isEnabledFor(logging.DEBUG):
-                    await self._log_live_messages(websocket_uri, headers)
+                if websocket_uri:
+                    live_props = await self._fetch_live_properties(websocket_uri, headers)
             except Exception as wake_err:
                 _LOGGER.warning(
                     "Wake-up call failed, continuing with data fetch: %s", wake_err
@@ -547,6 +583,12 @@ class EcowaterCoordinator(DataUpdateCoordinator):
             device = json_data.get("device")
             if not device:
                 raise UpdateFailed("No device data found in detail response")
+
+            # The snapshot lags the device by minutes for usage and flow, so
+            # live values take precedence over it
+            props = device.setdefault("properties", {})
+            for name, live_prop in live_props.items():
+                props[name] = {**props.get(name, {"name": name}), **live_prop}
 
             return await self._parse_device_data(device)
 

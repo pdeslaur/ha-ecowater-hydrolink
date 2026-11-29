@@ -397,5 +397,11 @@ class EcoWaterSensor(CoordinatorEntity, SensorEntity):
                 "total_salt_use_imperial",
                 "kg", "lbs"
             )
+        elif self._key in ("water_temperature", "tds"):
+            # The device uploads probe readings only every few days, so the
+            # state can be much older than the last poll
+            last_reading = self.coordinator.data.get(f"{self._key}_updated_at")
+            if last_reading is not None:
+                attrs["last_reading"] = last_reading
 
         return attrs
