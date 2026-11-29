@@ -13,8 +13,8 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
+    UnitOfRatio,
     UnitOfTemperature,
     UnitOfTime,
     UnitOfVolumeFlowRate,
@@ -164,7 +164,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         ),
         EcoWaterSensor(
             coordinator, "tds", "tds",
-            CONCENTRATION_PARTS_PER_MILLION, CONCENTRATION_PARTS_PER_MILLION,
+            UnitOfRatio.PARTS_PER_MILLION, UnitOfRatio.PARTS_PER_MILLION,
             None, SensorStateClass.MEASUREMENT
         ),
         EcoWaterSensor(
