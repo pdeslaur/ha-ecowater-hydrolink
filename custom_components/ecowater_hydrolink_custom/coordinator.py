@@ -9,6 +9,7 @@ import asyncio
 from datetime import date, timedelta
 
 from aiohttp.client_exceptions import ClientConnectorDNSError, ClientError
+from yarl import URL
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -35,6 +36,8 @@ _LOGGER = logging.getLogger(__name__)
 # average implied by total_salt_use_lbs / total_regens, so it arrives in
 # thousandths of a pound rather than pounds.
 AVG_SALT_PER_REGEN_SCALE = 1000
+
+LIVE_LISTEN_SECONDS = 15
 
 STORAGE_VERSION = 1
 # Writes are debounced because the accumulator changes on every poll, but the
@@ -463,6 +466,31 @@ class EcowaterCoordinator(DataUpdateCoordinator):
         _LOGGER.debug("Data assembled (unit system: %s)", self.unit_system)
         return data
 
+    async def _log_live_messages(self, websocket_uri, headers):
+        """Log the messages the device streams over the /live websocket.
+
+        The /live endpoint returns a relative websocket URI; the websocket is
+        served from the API host. Messages are collected for
+        LIVE_LISTEN_SECONDS and logged as-is, so the format of the live data
+        can be inspected.
+        """
+        api_host = URL(self.base_url).with_path("/")
+        ws_url = api_host.with_scheme("wss").join(URL(websocket_uri))
+        ws_headers = {
+            key: value for key, value in headers.items()
+            if key in ("Origin", "User-Agent", "Authorization")
+        }
+        _LOGGER.debug("Connecting to live websocket at %s", ws_url.with_query(None))
+        try:
+            async with asyncio.timeout(LIVE_LISTEN_SECONDS):
+                async with self.session.ws_connect(ws_url, headers=ws_headers) as ws:
+                    async for message in ws:
+                        _LOGGER.debug("Live message (%s): %s", message.type, message.data)
+        except TimeoutError:
+            _LOGGER.debug("Stopped listening to live websocket after %s seconds", LIVE_LISTEN_SECONDS)
+        except Exception as err:
+            _LOGGER.debug("Live websocket failed: %r", err)
+
     async def _fetch_data(self):
         """Internal data fetching routine.
 
@@ -497,10 +525,14 @@ class EcowaterCoordinator(DataUpdateCoordinator):
             try:
                 live_url = f"{self.base_url}/devices/{self.device_id}/live"
                 live_response = await self._async_request("GET", live_url, headers=headers)
+                live_data = await live_response.json()
+                websocket_uri = live_data.get("websocket_uri")
                 _LOGGER.debug(
-                    "Wake-up call sent to device %s: status %s, body %s",
-                    self.device_id, live_response.status, await live_response.text()
+                    "Wake-up call sent to device %s: status %s, websocket_uri present: %s",
+                    self.device_id, live_response.status, bool(websocket_uri)
                 )
+                if websocket_uri and _LOGGER.isEnabledFor(logging.DEBUG):
+                    await self._log_live_messages(websocket_uri, headers)
             except Exception as wake_err:
                 _LOGGER.warning(
                     "Wake-up call failed, continuing with data fetch: %s", wake_err
