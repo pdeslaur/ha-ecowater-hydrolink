@@ -323,6 +323,16 @@ class EcowaterCoordinator(DataUpdateCoordinator):
                 key, metric_val, imperial_val, chosen_val
             )
 
+        # Log the raw property objects (including any timestamps the API
+        # attaches) for fields that are expected to change frequently, to
+        # tell stale cloud data apart from a steady reading
+        raw_keys = [
+            "tlc_temp_tenths_c", "tlc_tds_ppm", "gallons_used_today",
+            "current_water_flow_gpm", "total_outlet_water_gals",
+        ]
+        for key in raw_keys:
+            _LOGGER.debug("Raw property %s: %s", key, props.get(key))
+
         # Build the main data dictionary
         data = {
             "last_update": dt_util.now(),
@@ -486,8 +496,11 @@ class EcowaterCoordinator(DataUpdateCoordinator):
             # Normal scheduled update: wake up the device via /live, then fetch details
             try:
                 live_url = f"{self.base_url}/devices/{self.device_id}/live"
-                await self._async_request("GET", live_url, headers=headers)
-                _LOGGER.debug("Wake-up call sent to device %s", self.device_id)
+                live_response = await self._async_request("GET", live_url, headers=headers)
+                _LOGGER.debug(
+                    "Wake-up call sent to device %s: status %s, body %s",
+                    self.device_id, live_response.status, await live_response.text()
+                )
             except Exception as wake_err:
                 _LOGGER.warning(
                     "Wake-up call failed, continuing with data fetch: %s", wake_err
